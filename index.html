@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CloudNine Security Ops - OWASP Top 10 Cloud Simulator</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        :root { --primary: #0d6efd; --danger: #dc3545; --success: #198754; --warning: #ffc107; --dark: #212529; --cloud-bg: #f0f4f8; --terminal-bg: #1e1e1e; --terminal-green: #4af626; }
+        body { background: var(--cloud-bg); font-family: 'Segoe UI', system-ui, sans-serif; overflow-x: hidden; }
+        .navbar-brand { font-weight: 800; letter-spacing: -0.5px; }
+        .level-card { border: none; border-radius: 16px; transition: all 0.3s ease; cursor: pointer; position: relative; overflow: hidden; }
+        .level-card:hover { transform: translateY(-5px); box-shadow: 0 20px 40px rgba(0,0,0,0.15); }
+        .level-card.locked { opacity: 0.6; cursor: not-allowed; }
+        .level-card.locked:hover { transform: none; box-shadow: none; }
+        .level-number { font-size: 3rem; font-weight: 900; opacity: 0.15; position: absolute; top: 10px; right: 20px; }
+        .completed-badge { position: absolute; top: 15px; left: 15px; background: var(--success); color: white; padding: 4px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 700; }
+        .simulation-container { background: white; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); min-height: 600px; position: relative; }
+        .terminal-window { background: var(--terminal-bg); color: var(--terminal-green); font-family: 'Courier New', monospace; border-radius: 12px; padding: 20px; min-height: 200px; max-height: 300px; overflow-y: auto; font-size: 0.9rem; line-height: 1.6; }
+        .terminal-window .error { color: #ff6b6b; }
+        .terminal-window .success { color: #51cf66; }
+        .terminal-window .warning { color: #ffd43b; }
+        .terminal-window .info { color: #74c0fc; }
+        .resource-item { background: #f8f9fa; border: 2px solid #e9ecef; border-radius: 12px; padding: 15px; margin: 8px; cursor: grab; transition: all 0.2s; user-select: none; }
+        .resource-item:hover { border-color: var(--primary); transform: scale(1.02); }
+        .resource-item.dragging { opacity: 0.5; cursor: grabbing; }
+        .drop-zone { border: 3px dashed #dee2e6; border-radius: 16px; min-height: 150px; padding: 20px; transition: all 0.3s; background: #fafafa; }
+        .drop-zone.drag-over { border-color: var(--primary); background: #e7f1ff; }
+        .drop-zone.correct { border-color: var(--success); background: #d1fae5; }
+        .drop-zone.incorrect { border-color: var(--danger); background: #ffe3e3; }
+        .config-toggle { position: relative; display: inline-block; width: 60px; height: 34px; }
+        .config-toggle input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 34px; }
+        .slider:before { position: absolute; content: ""; height: 26px; width: 26px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--success); }
+        input:checked + .slider:before { transform: translateX(26px); }
+        input.danger:checked + .slider { background-color: var(--danger); }
+        .api-request { background: #f8f9fa; border-left: 4px solid var(--primary); padding: 15px; border-radius: 0 8px 8px 0; font-family: monospace; margin: 10px 0; }
+        .api-parameter { display: inline-block; background: #e9ecef; padding: 2px 8px; border-radius: 4px; margin: 2px; cursor: pointer; transition: all 0.2s; }
+        .api-parameter:hover { background: var(--primary); color: white; }
+        .api-parameter.modified { background: var(--warning); color: var(--dark); }
+        .breach-animation { animation: breachPulse 0.5s ease-in-out 3; }
+        @keyframes breachPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); } 50% { box-shadow: 0 0 0 20px rgba(220, 53, 69, 0.3); } }
+        .fix-animation { animation: fixPulse 0.5s ease-in-out; }
+        @keyframes fixPulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+        .log-entry { padding: 8px 12px; margin: 4px 0; border-radius: 6px; font-family: monospace; font-size: 0.85rem; cursor: pointer; transition: all 0.2s; }
+        .log-entry:hover { background: #e9ecef; }
+        .log-entry.suspicious { border-left: 3px solid var(--warning); }
+        .log-entry.malicious { border-left: 3px solid var(--danger); background: #fff5f5; }
+        .log-entry.selected { background: #e7f1ff; border-left: 3px solid var(--primary); }
+        .dependency-node { display: inline-flex; align-items: center; padding: 8px 16px; background: #f8f9fa; border: 2px solid #dee2e6; border-radius: 8px; margin: 4px; cursor: pointer; transition: all 0.2s; }
+        .dependency-node:hover { border-color: var(--primary); transform: translateY(-2px); }
+        .dependency-node.vulnerable { border-color: var(--danger); background: #fff5f5; }
+        .dependency-node.safe { border-color: var(--success); background: #f0fdf4; }
+        .timeline-slot { border: 2px dashed #dee2e6; border-radius: 12px; min-height: 80px; padding: 15px; margin: 10px 0; background: #fafafa; transition: all 0.3s; }
+        .timeline-slot.filled { border-style: solid; border-color: var(--primary); background: #e7f1ff; }
+        .timeline-slot.correct { border-color: var(--success); background: #d1fae5; }
+        .timeline-slot.incorrect { border-color: var(--danger); background: #ffe3e3; }
+        .incident-step { background: white; border: 2px solid #dee2e6; border-radius: 10px; padding: 12px 16px; margin: 8px; cursor: grab; display: inline-block; transition: all 0.2s; }
+        .incident-step:hover { border-color: var(--primary); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .score-display { font-size: 1.5rem; font-weight: 800; color: var(--primary); }
+        .hint-btn { position: relative; }
+        .hint-btn .badge { position: absolute; top: -8px; right: -8px; font-size: 0.6rem; }
+        .certificate { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border-radius: 20px; padding: 40px; text-align: center; position: relative; overflow: hidden; }
+        .certificate::before { content: ''; position: absolute; top: -50%; left: -50%; width: 200%; height: 200%; background: radial-gradient(circle, rgba(255,255,255,0.1) 1px, transparent 1px); background-size: 20px 20px; opacity: 0.3; }
+        .certificate h2 { font-size: 2.5rem; font-weight: 900; margin-bottom: 20px; }
+        .certificate .recipient { font-size: 1.8rem; font-weight: 700; border-bottom: 2px solid rgba(255,255,255,0.5); display: inline-block; padding: 0 20px 10px; margin: 20px 0; }
+        .fade-in { animation: fadeIn 0.5s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .shake { animation: shake 0.5s ease-in-out; }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+        .data-classification-card { border: 3px solid #dee2e6; border-radius: 16px; padding: 20px; min-height: 200px; transition: all 0.3s; }
+        .data-classification-card.public { border-color: #74c0fc; background: #e7f5ff; }
+        .data-classification-card.internal { border-color: #ffd43b; background: #fff9db; }
+        .data-classification-card.confidential { border-color: #ff6b6b; background: #fff5f5; }
+        .data-classification-card.restricted { border-color: #845ef7; background: #f3f0ff; }
+        .container-layer { border: 2px solid #dee2e6; border-radius: 8px; padding: 10px; margin: 5px 0; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: space-between; }
+        .container-layer:hover { border-color: var(--primary); background: #f8f9fa; }
+        .container-layer.vulnerable { border-color: var(--danger); background: #fff5f5; }
+        .container-layer.safe { border-color: var(--success); background: #f0fdf4; }
+        .bucket-policy { background: #f8f9fa; border-radius: 8px; padding: 15px; font-family: monospace; font-size: 0.85rem; margin: 10px 0; }
+        .bucket-policy-line { padding: 4px 0; cursor: pointer; transition: all 0.2s; }
+        .bucket-policy-line:hover { background: #e9ecef; padding-left: 10px; }
+        .bucket-policy-line.danger { color: var(--danger); font-weight: bold; }
+        .hidden { display: none !important; }
+        .stage-indicator { display: flex; justify-content: center; margin-bottom: 30px; }
+        .stage-dot { width: 40px; height: 40px; border-radius: 50%; background: #dee2e6; display: flex; align-items: center; justify-content: center; margin: 0 10px; font-weight: 700; color: #6c757d; transition: all 0.3s; }
+        .stage-dot.active { background: var(--primary); color: white; transform: scale(1.1); }
+        .stage-dot.completed { background: var(--success); color: white; }
+        .stage-line { width: 60px; height: 3px; background: #dee2e6; align-self: center; margin: 0 5px; transition: all 0.3s; }
+        .stage-line.completed { background: var(--success); }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container">
+            <a class="navbar-brand" href="#"><i class="bi bi-shield-lock-fill me-2"></i>CloudNine Security Ops</a>
+            <div class="d-flex align-items-center text-white">
+                <div class="me-4"><small class="text-muted">ENGINEER</small><div id="userName" class="fw-bold">Guest</div></div>
+                <div class="me-4"><small class="text-muted">SCORE</small><div id="totalScore" class="score-display">0</div></div>
+                <div><small class="text-muted">PROGRESS</small><div class="d-flex align-items-center"><span id="progressText" class="fw-bold me-2">0/10</span><div class="progress" style="width: 100px; height: 8px;"><div id="progressBar" class="progress-bar" style="width: 0%"></div></div></div></div>
+            </div>
+        </div>
+    </nav>
+    <div class="container py-4">
+        <div id="loginScreen" class="row justify-content-center fade-in">
+            <div class="col-md-6 col-lg-5">
+                <div class="card border-0 shadow-lg" style="border-radius: 20px;">
+                    <div class="card-body p-5 text-center">
+                        <div class="mb-4"><i class="bi bi-cloud-haze2-fill" style="font-size: 4rem; color: var(--primary);"></i></div>
+                        <h2 class="fw-bold mb-2">CloudNine Security Ops</h2>
+                        <p class="text-muted mb-4">OWASP Top 10 Cloud Security Simulation</p>
+                        <div class="mb-4"><input type="text" id="playerName" class="form-control form-control-lg text-center" placeholder="Enter your name" style="border-radius: 12px;"></div>
+                        <button class="btn btn-primary btn-lg w-100" style="border-radius: 12px;" onclick="startGame()"><i class="bi bi-play-fill me-2"></i>Start Simulation</button>
+                        <p class="text-muted mt-3" style="font-size: 0.85rem;"><i class="bi bi-info-circle me-1"></i>No real data collected. Everything runs in your browser.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="dashboardScreen" class="hidden">
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div><h3 class="fw-bold mb-1">Security Operations Dashboard</h3><p class="text-muted mb-0">Investigate and remediate cloud security risks</p></div>
+                        <button class="btn btn-outline-dark" onclick="resetProgress()"><i class="bi bi-arrow-counterclockwise me-2"></i>Reset</button>
+                    </div>
+                </div>
+            </div>
+            <div id="levelsGrid" class="row g-4"></div>
+        </div>
+        <div id="simulationScreen" class="hidden">
+            <div class="row mb-3"><div class="col-12"><button class="btn btn-outline-secondary mb-3" onclick="backToDashboard()"><i class="bi bi-arrow-left me-2"></i>Back to Dashboard</button></div></div>
+            <div class="simulation-container p-4">
+                <div class="stage-indicator">
+                    <div class="stage-dot active" data-stage="1">1</div><div class="stage-line"></div>
+                    <div class="stage-dot" data-stage="2">2</div><div class="stage-line"></div>
+                    <div class="stage-dot" data-stage="3">3</div><div class="stage-line"></div>
+                    <div class="stage-dot" data-stage="4">4</div>
+                </div>
+                <div class="row">
+                    <div class="col-lg-8"><div id="simulationContent"></div></div>
+                    <div class="col-lg-4">
+                        <div class="card border-0 bg-light" style="border-radius: 16px;">
+                            <div class="card-body">
+                                <h5 class="fw-bold mb-3"><i class="bi bi-terminal-fill me-2"></i>Activity Log</h5>
+                                <div id="activityLog" class="terminal-window" style="min-height: 250px; font-size: 0.8rem;"><span class="info">> System initialized...</span><br><span class="info">> Waiting for user input...</span></div>
+                                <div class="mt-3 d-flex justify-content-between align-items-center">
+                                    <button class="btn btn-outline-warning btn-sm hint-btn" onclick="showHint()"><i class="bi bi-lightbulb me-1"></i>Hint<span class="badge bg-danger">-50 pts</span></button>
+                                    <div id="levelScore" class="fw-bold text-primary">Score: 0</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="certificateScreen" class="row justify-content-center hidden">
+            <div class="col-md-8">
+                <div class="certificate">
+                    <i class="bi bi-award" style="font-size: 3rem; opacity: 0.8;"></i>
+                    <h2>Certificate of Completion</h2>
+                    <p style="font-size: 1.1rem; opacity: 0.9;">This certifies that</p>
+                    <div id="certName" class="recipient">Security Engineer</div>
+                    <p style="font-size: 1.1rem; opacity: 0.9;">has successfully completed</p>
+                    <h4 class="fw-bold">OWASP Top 10 Cloud Security Risks</h4>
+                    <p class="mt-3" style="opacity: 0.8;">CloudNine Security Ops Simulation</p>
+                    <div class="mt-4"><div class="row justify-content-center"><div class="col-auto"><div class="text-center"><div style="font-size: 2rem; font-weight: 900;" id="certScore">0</div><small style="opacity: 0.7;">FINAL SCORE</small></div></div></div></div>
+                    <p class="mt-4" style="font-size: 0.9rem; opacity: 0.6;"><i class="bi bi-calendar-check me-2"></i><span id="certDate"></span></p>
+                </div>
+                <div class="text-center mt-4">
+                    <button class="btn btn-light btn-lg me-3" onclick="backToDashboard()"><i class="bi bi-arrow-left me-2"></i>Back to Dashboard</button>
+                    <button class="btn btn-primary btn-lg" onclick="window.print()"><i class="bi bi-printer me-2"></i>Print Certificate</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        const gameState = { playerName: '', totalScore: 0, completedLevels: [], currentLevel: null, currentStage: 1, levelScore: 0, hintsUsed: 0 };
+        const levels = [
+            { id: 1, title: "Identity & Access Mismanagement", subtitle: "IAM Policy Builder", icon: "bi-person-badge", color: "#0d6efd", description: "Fix over-privileged IAM roles and implement least privilege access." },
+            { id: 2, title: "Insecure Interfaces & APIs", subtitle: "API Security Inspector", icon: "bi-plug", color: "#6f42c1", description: "Identify and fix API authentication and authorization flaws." },
+            { id: 3, title: "Misconfigurations", subtitle: "Cloud Config Scanner", icon: "bi-sliders", color: "#fd7e14", description: "Scan and fix dangerous cloud configuration settings." },
+            { id: 4, title: "Data Breaches", subtitle: "Data Classification Lab", icon: "bi-database", color: "#dc3545", description: "Classify data correctly and apply appropriate protection controls." },
+            { id: 5, title: "Insecure Workloads", subtitle: "Workload Vulnerability Scanner", icon: "bi-cpu", color: "#20c997", description: "Scan container images and fix security vulnerabilities." },
+            { id: 6, title: "Insecure Cloud Storage", subtitle: "S3 Bucket Simulator", icon: "bi-hdd-rack", color: "#0dcaf0", description: "Fix public bucket policies and enforce encryption." },
+            { id: 7, title: "Logging & Monitoring Failures", subtitle: "SIEM Log Analyzer", icon: "bi-journal-text", color: "#6610f2", description: "Correlate logs to detect and investigate security incidents." },
+            { id: 8, title: "Container Security Risks", subtitle: "Kubernetes Security Editor", icon: "bi-box-seam", color: "#198754", description: "Secure Kubernetes manifests and container configurations." },
+            { id: 9, title: "Cloud Supply Chain Issues", subtitle: "Dependency Verifier", icon: "bi-diagram-3", color: "#d63384", description: "Verify dependencies and detect compromised packages." },
+            { id: 10, title: "Poor Incident Response", subtitle: "IR Playbook Builder", icon: "bi-exclamation-triangle", color: "#ffc107", description: "Build the correct incident response workflow." }
+        ];
+
+        function log(message, type) {
+            const logEl = document.getElementById('activityLog');
+            const span = document.createElement('span');
+            span.className = type || 'info';
+            span.innerHTML = '> ' + message + '<br>';
+            logEl.appendChild(span);
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+        function updateScore(points) {
+            gameState.levelScore += points;
+            if (gameState.levelScore < 0) gameState.levelScore = 0;
+            document.getElementById('levelScore').textContent = 'Score: ' + gameState.levelScore;
+        }
+        function updateTotalScore() {
+            gameState.totalScore += gameState.levelScore;
+            document.getElementById('totalScore').textContent = gameState.totalScore;
+            const progress = (gameState.completedLevels.length / 10) * 100;
+            document.getElementById('progressBar').style.width = progress + '%';
+            document.getElementById('progressText').textContent = gameState.completedLevels.length + '/10';
+        }
+        function updateStage(stage) {
+            gameState.currentStage = stage;
+            document.querySelectorAll('.stage-dot').forEach((dot, index) => {
+                if (index + 1 < stage) {
+                    dot.classList.add('completed'); dot.classList.remove('active');
+                    dot.innerHTML = '<i class="bi bi-check-lg"></i>';
+                } else if (index + 1 === stage) {
+                    dot.classList.add('active'); dot.classList.remove('completed');
+                    dot.textContent = index + 1;
+                } else {
+                    dot.classList.remove('active', 'completed');
+                    dot.textContent = index + 1;
+                }
+            });
+            document.querySelectorAll('.stage-line').forEach((line, index) => {
+                if (index + 1 < stage) line.classList.add('completed');
+                else line.classList.remove('completed');
+            });
+        }
+        function showScreen(screenId) {
+            ['loginScreen', 'dashboardScreen', 'simulationScreen', 'certificateScreen'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById(screenId).classList.remove('hidden');
+            document.getElementById(screenId).classList.add('fade-in');
+        }
+        function startGame() {
+            const name = document.getElementById('playerName').value.trim();
+            if (!name) { alert('Please enter your name!'); return; }
+            gameState.playerName = name;
+            document.getElementById('userName').textContent = name;
+            const saved = localStorage.getItem('cloudnine_progress');
+            if (saved) {
+                const data = JSON.parse(saved);
+                gameState.completedLevels = data.completedLevels || [];
+                gameState.totalScore = data.totalScore || 0;
+                document.getElementById('totalScore').textContent = gameState.totalScore;
+            }
+            showDashboard();
+        }
+        function showDashboard() {
+            renderLevels();
+            showScreen('dashboardScreen');
+            if (gameState.completedLevels.length === 10) {
+                setTimeout(() => {
+                    if (confirm('All levels completed! View certificate?')) showCertificate();
+                }, 500);
+            }
+        }
+        function renderLevels() {
+            const grid = document.getElementById('levelsGrid');
+            grid.innerHTML = '';
+            levels.forEach((level, index) => {
+                const isCompleted = gameState.completedLevels.includes(level.id);
+                const isLocked = index > 0 && !gameState.completedLevels.includes(levels[index - 1].id);
+
+                const col = document.createElement('div');
+                col.className = 'col-md-6 col-lg-4';
+
+                const card = document.createElement('div');
+                card.className = 'card level-card h-100 ' + (isLocked ? 'locked' : '');
+                card.style.background = isCompleted ? '#d1fae5' : 'white';
+                if (!isLocked) {
+                    card.onclick = () => startLevel(level.id);
+                }
+
+                if (isCompleted) {
+                    const badge = document.createElement('div');
+                    badge.className = 'completed-badge';
+                    badge.innerHTML = '<i class="bi bi-check-lg me-1"></i>COMPLETED';
+                    card.appendChild(badge);
+                }
+
+                const num = document.createElement('div');
+                num.className = 'level-number';
+                num.textContent = String(level.id).padStart(2, '0');
+                card.appendChild(num);
+
+                const body = document.createElement('div');
+                body.className = 'card-body p-4';
+
+                const header = document.createElement('div');
+                header.className = 'd-flex align-items-center mb-3';
+
+                const iconDiv = document.createElement('div');
+                iconDiv.className = 'rounded-circle d-flex align-items-center justify-content-center me-3';
+                iconDiv.style.cssText = 'width: 50px; height: 50px; background: ' + level.color + '20; color: ' + level.color + ';';
+                iconDiv.innerHTML = '<i class="bi ' + level.icon + '" style="font-size: 1.5rem;"></i>';
+
+                const titleDiv = document.createElement('div');
+                titleDiv.innerHTML = '<h5 class="fw-bold mb-0">' + level.title + '</h5><small class="text-muted">' + level.subtitle + '</small>';
+
+                header.appendChild(iconDiv);
+                header.appendChild(titleDiv);
+                body.appendChild(header);
+
+                const desc = document.createElement('p');
+                desc.className = 'text-muted mb-0';
+                desc.style.fontSize = '0.9rem';
+                desc.textContent = level.description;
+                body.appendChild(desc);
+
+                if (isLocked) {
+                    const lockDiv = document.createElement('div');
+                    lockDiv.className = 'mt-3 text-center';
+                    lockDiv.innerHTML = '<i class="bi bi-lock-fill text-muted" style="font-size: 1.5rem;"></i>';
+                    body.appendChild(lockDiv);
+                }
+
+                card.appendChild(body);
+                col.appendChild(card);
+                grid.appendChild(col);
+            });
+        }
+        function startLevel(levelId) {
+            gameState.currentLevel = levelId;
+            gameState.currentStage = 1;
+            gameState.levelScore = 1000;
+            gameState.hintsUsed = 0;
+            document.getElementById('levelScore').textContent = 'Score: 1000';
+            document.getElementById('activityLog').innerHTML = '<span class="info">> Level ' + levelId + ' initialized...</span><br>';
+            updateStage(1);
+            loadLevelContent(levelId, 1);
+            showScreen('simulationScreen');
+        }
+        function backToDashboard() { showDashboard(); }
+        function resetProgress() {
+            if (confirm('Reset all progress?')) {
+                gameState.completedLevels = [];
+                gameState.totalScore = 0;
+                gameState.hintsUsed = 0;
+                localStorage.removeItem('cloudnine_progress');
+                document.getElementById('totalScore').textContent = '0';
+                showDashboard();
+            }
+        }
+        function saveProgress() {
+            const data = { completedLevels: gameState.completedLevels, totalScore: gameState.totalScore, playerName: gameState.playerName, date: new Date().toISOString() };
+            localStorage.setItem('cloudnine_progress', JSON.stringify(data));
+        }
+        function showCertificate() {
+            document.getElementById('certName').textContent = gameState.playerName;
+            document.getElementById('certScore').textContent = gameState.totalScore;
+            document.getElementById('certDate').textContent = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+            showScreen('certificateScreen');
+        }
+        function showHint() {
+            if (gameState.hintsUsed >= 3) { log('No more hints available!', 'warning'); return; }
+            gameState.hintsUsed++;
+            updateScore(-50);
+            const hints = {
+                1: ["Check which permissions are actually needed for each role.", "The Developer role should NOT have DeleteUser or AdminAccess.", "Remove excessive permissions - apply least privilege principle."],
+                2: ["Look at the API parameters - is authentication being bypassed?", "The user_id parameter should not be modifiable by the client.", "Check if the API key is exposed in the request."],
+                3: ["Public S3 buckets are a major misconfiguration risk.", "SSH port 22 should not be open to 0.0.0.0/0.", "Disable public access and restrict security groups."],
+                4: ["PII and financial data should be in Restricted tier.", "Marketing materials can be Public.", "Employee records are Internal, not Confidential."],
+                5: ["Look for packages with known CVEs in the container layers.", "Remove unnecessary packages to reduce attack surface.", "Update base images to latest secure versions."],
+                6: ["The bucket policy has a dangerous wildcard principal.", "Remove the public access block override.", "Enable server-side encryption for all objects."],
+                7: ["Look for failed login attempts from unusual IPs.", "Correlate VPC flow logs with application logs.", "The attacker escalated privileges after initial access."],
+                8: ["Containers should not run as root (runAsNonRoot: true).", "ReadOnlyRootFilesystem prevents runtime modifications.", "Drop all capabilities and add only what is needed."],
+                9: ["Check if packages have valid signatures (signed: true).", "Look for packages with known vulnerabilities.", "Verify the integrity of the dependency chain."],
+                10: ["First: Detect and analyze the incident.", "Then: Contain and eradicate the threat.", "Finally: Recover and document lessons learned."]
+            };
+            const levelHints = hints[gameState.currentLevel] || ["Think about the security principle being tested."];
+            const hint = levelHints[Math.min(gameState.hintsUsed - 1, levelHints.length - 1)];
+            log('HINT: ' + hint, 'warning');
+        }
+        function completeLevel(levelId) {
+            if (!gameState.completedLevels.includes(levelId)) {
+                gameState.completedLevels.push(levelId);
+            }
+            updateTotalScore();
+            saveProgress();
+            log('Level ' + levelId + ' completed! Score: ' + gameState.levelScore, 'success');
+            setTimeout(() => {
+                if (gameState.completedLevels.length === 10) {
+                    if (confirm('Congratulations! All levels completed! View your certificate?')) showCertificate();
+                } else {
+                    backToDashboard();
+                }
+            }, 2000);
+        }
+        function loadLevelContent(levelId, stage) {
+            const content = document.getElementById('simulationContent');
+            content.innerHTML = '';
+            switch(levelId) {
+                case 1: loadLevel1(content, stage); break;
+                case 2: loadLevel2(content, stage); break;
+                case 3: loadLevel3(content, stage); break;
+                case 4: loadLevel4(content, stage); break;
+                case 5: loadLevel5(content, stage); break;
+                case 6: loadLevel6(content, stage); break;
+                case 7: loadLevel7(content, stage); break;
+                case 8: loadLevel8(content, stage); break;
+                case 9: loadLevel9(content, stage); break;
+                case 10: loadLevel10(content, stage); break;
+            }
+        }
+
+        function loadLevel1(container, stage) {
+            container.innerHTML = '';
+            if (stage === 1) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-eye me-2"></i>Stage 1: Reconnaissance</h4>
+                    <p class="text-muted">Review the current IAM policies for CloudNine's development team.</p>
+                    <div class="card border-0 bg-light">
+                        <div class="card-body">
+                            <h6 class="fw-bold">Current IAM Roles:</h6>
+                            <div class="table-responsive">
+                                <table class="table table-sm">
+                                    <thead><tr><th>Role</th><th>Permissions</th><th>Risk Level</th></tr></thead>
+                                    <tbody>
+                                        <tr><td>Developer</td><td>ReadData, WriteData, DeleteUser, AdminAccess</td><td><span class="badge bg-danger">HIGH</span></td></tr>
+                                        <tr><td>Analyst</td><td>ReadData, AdminAccess</td><td><span class="badge bg-danger">HIGH</span></td></tr>
+                                        <tr><td>Intern</td><td>ReadData, WriteData, DeleteData</td><td><span class="badge bg-warning">MEDIUM</span></td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="alert alert-info">
+                                <i class="bi bi-info-circle me-2"></i>
+                                The principle of least privilege states that users should only have permissions necessary for their job function.
+                            </div>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary mt-3" id="lvl1-s1-btn"><i class="bi bi-arrow-right me-2"></i>Continue to Exploitation</button>`;
+                document.getElementById('lvl1-s1-btn').onclick = () => {
+                    updateStage(2);
+                    loadLevel1(document.getElementById('simulationContent'), 2);
+                    log('Moving to exploitation phase...', 'info');
+                };
+            } else if (stage === 2) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-bug me-2"></i>Stage 2: Exploitation</h4>
+                    <p class="text-muted">Simulate what an attacker could do with excessive permissions.</p>
+                    <div class="card border-danger">
+                        <div class="card-body">
+                            <h6 class="text-danger fw-bold">Attack Simulation</h6>
+                            <p>An intern's compromised account is being used maliciously:</p>
+                            <div class="terminal-window" style="min-height: 120px;">
+                                <span class="warning">> Authenticating as intern@cloudnine...</span><br>
+                                <span class="success">> Access granted: ReadData, WriteData, DeleteData</span><br>
+                                <span class="error">> Executing: DeleteData --target=production_db</span><br>
+                                <span class="error">> CRITICAL: Production database deleted!</span><br>
+                                <span class="error">> 50,000 customer records lost!</span>
+                            </div>
+                            <div class="alert alert-danger mt-3">
+                                <i class="bi bi-exclamation-triangle me-2"></i>
+                                <strong>Impact:</strong> The intern role had DeleteData permission, which was not required for their job function. This allowed an attacker to destroy production data.
+                            </div>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary mt-3" id="lvl1-s2-btn"><i class="bi bi-arrow-right me-2"></i>Continue to Remediation</button>`;
+                document.getElementById('lvl1-s2-btn').onclick = () => {
+                    updateStage(3);
+                    loadLevel1(document.getElementById('simulationContent'), 3);
+                    log('Moving to remediation...', 'info');
+                };
+            } else if (stage === 3) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-shield-check me-2"></i>Stage 3: Remediation</h4>
+                    <p class="text-muted">Drag permissions to the correct roles. Remove unnecessary permissions.</p>
+                    <div class="row">
+                        <div class="col-md-4">
+                            <h6 class="fw-bold">Available Permissions</h6>
+                            <div id="permPool" class="drop-zone" ondrop="dropPermission(event)" ondragover="allowDrop(event)">
+                                <div class="resource-item" draggable="true" ondragstart="drag(event)" data-perm="ReadData">ReadData</div>
+                                <div class="resource-item" draggable="true" ondragstart="drag(event)" data-perm="WriteData">WriteData</div>
+                                <div class="resource-item" draggable="true" ondragstart="drag(event)" data-perm="DeleteData">DeleteData</div>
+                                <div class="resource-item" draggable="true" ondragstart="drag(event)" data-perm="DeleteUser">DeleteUser</div>
+                                <div class="resource-item" draggable="true" ondragstart="drag(event)" data-perm="AdminAccess">AdminAccess</div>
+                            </div>
+                        </div>
+                        <div class="col-md-8">
+                            <h6 class="fw-bold">Assign to Roles</h6>
+                            <div class="mb-3">
+                                <label class="fw-bold text-primary">Developer</label>
+                                <div id="devRole" class="drop-zone" style="min-height: 80px;" ondrop="dropPermission(event)" ondragover="allowDrop(event)">
+                                    <small class="text-muted">Drop permissions here</small>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="fw-bold text-info">Analyst</label>
+                                <div id="analystRole" class="drop-zone" style="min-height: 80px;" ondrop="dropPermission(event)" ondragover="allowDrop(event)">
+                                    <small class="text-muted">Drop permissions here</small>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="fw-bold text-warning">Intern</label>
+                                <div id="internRole" class="drop-zone" style="min-height: 80px;" ondrop="dropPermission(event)" ondragover="allowDrop(event)">
+                                    <small class="text-muted">Drop permissions here</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <button class="btn btn-success mt-3" id="lvl1-s3-btn"><i class="bi bi-check-lg me-2"></i>Validate Configuration</button>`;
+                document.getElementById('lvl1-s3-btn').onclick = checkLevel1Remediation;
+            } else if (stage === 4) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-question-circle me-2"></i>Stage 4: Knowledge Check</h4>
+                    <div class="card">
+                        <div class="card-body">
+                            <h6 class="fw-bold">Which principle should guide IAM policy design?</h6>
+                            <div class="form-check mt-3">
+                                <input class="form-check-input" type="radio" name="q1" value="wrong1" id="q1a">
+                                <label class="form-check-label" for="q1a">Give everyone admin access for flexibility</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="q1" value="correct" id="q1b">
+                                <label class="form-check-label" for="q1b">Least privilege - minimum permissions needed</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="q1" value="wrong2" id="q1c">
+                                <label class="form-check-label" for="q1c">Share credentials to reduce management overhead</label>
+                            </div>
+                            <button class="btn btn-primary mt-3" id="lvl1-s4-btn">Submit Answer</button>
+                        </div>
+                    </div>`;
+                document.getElementById('lvl1-s4-btn').onclick = checkLevel1Answer;
+            }
+        }
+        function drag(ev) {
+            ev.dataTransfer.setData("text", ev.target.getAttribute('data-perm'));
+            ev.target.classList.add('dragging');
+        }
+        function allowDrop(ev) {
+            ev.preventDefault();
+            ev.target.closest('.drop-zone').classList.add('drag-over');
+        }
+        function dropPermission(ev) {
+            ev.preventDefault();
+            const zone = ev.target.closest('.drop-zone');
+            zone.classList.remove('drag-over');
+            const data = ev.dataTransfer.getData("text");
+            const existing = zone.querySelector('[data-perm="' + data + '"]');
+            if (existing) return;
+            const item = document.createElement('div');
+            item.className = 'resource-item';
+            item.draggable = true;
+            item.setAttribute('data-perm', data);
+            item.textContent = data;
+            item.ondragstart = drag;
+            item.onclick = function() { this.remove(); };
+            const placeholder = zone.querySelector('small');
+            if (placeholder) placeholder.remove();
+            zone.appendChild(item);
+            log('Permission ' + data + ' assigned', 'info');
+        }
+        function checkLevel1Remediation() {
+            const dev = Array.from(document.querySelectorAll('#devRole .resource-item')).map(el => el.getAttribute('data-perm'));
+            const analyst = Array.from(document.querySelectorAll('#analystRole .resource-item')).map(el => el.getAttribute('data-perm'));
+            const intern = Array.from(document.querySelectorAll('#internRole .resource-item')).map(el => el.getAttribute('data-perm'));
+            const devCorrect = dev.includes('ReadData') && dev.includes('WriteData') && !dev.includes('AdminAccess') && !dev.includes('DeleteUser');
+            const analystCorrect = analyst.includes('ReadData') && analyst.length === 1;
+            const internCorrect = intern.includes('ReadData') && !intern.includes('DeleteData') && !intern.includes('WriteData') && intern.length === 1;
+            if (devCorrect && analystCorrect && internCorrect) {
+                log('IAM configuration validated successfully!', 'success');
+                updateScore(200);
+                document.getElementById('devRole').classList.add('correct');
+                document.getElementById('analystRole').classList.add('correct');
+                document.getElementById('internRole').classList.add('correct');
+                setTimeout(() => { updateStage(4); loadLevel1(document.getElementById('simulationContent'), 4); }, 1500);
+            } else {
+                log('Configuration has issues. Review least privilege principle.', 'error');
+                updateScore(-100);
+                document.getElementById('simulationContent').classList.add('shake');
+                setTimeout(() => document.getElementById('simulationContent').classList.remove('shake'), 500);
+            }
+        }
+        function checkLevel1Answer() {
+            const selected = document.querySelector('input[name="q1"]:checked');
+            if (!selected) { alert('Please select an answer!'); return; }
+            if (selected.value === 'correct') {
+                log('Correct! Least privilege is the foundation of secure IAM.', 'success');
+                updateScore(300);
+                completeLevel(1);
+            } else {
+                log('Incorrect. Remember: excessive permissions increase attack surface.', 'error');
+                updateScore(-50);
+            }
+        }
+
+        function checkLevel8Fixes() {
+            const k8s1 = !document.getElementById('k8s1').classList.contains('danger');
+            const k8s2 = !document.getElementById('k8s2').classList.contains('danger');
+            const k8s3 = !document.getElementById('k8s3').classList.contains('danger');
+            const k8s4 = !document.getElementById('k8s4').classList.contains('danger');
+            if (k8s1 && k8s2 && k8s3 && k8s4) {
+                log('Kubernetes manifest secured!', 'success'); updateScore(200);
+                updateStage(4); loadLevel8(document.getElementById('simulationContent'), 4);
+            } else { log('Fix all security context settings.', 'warning'); updateScore(-50); }
+        }
+        function checkLevel8Answer() {
+            const selected = document.querySelector('input[name="q8"]:checked');
+            if (!selected) { alert('Please select an answer!'); return; }
+            if (selected.value === 'correct') { log('Correct! Non-root prevents container escape attacks.', 'success'); updateScore(300); completeLevel(8); }
+            else { log('Incorrect. Root access allows container escape to host.', 'error'); updateScore(-50); }
+        }
+
+        function loadLevel9(container, stage) {
+            container.innerHTML = '';
+            if (stage === 1) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-eye me-2"></i>Stage 1: Reconnaissance</h4>
+                    <p class="text-muted">Review CloudNine's software dependencies and supply chain.</p>
+                    <div class="card">
+                        <div class="card-body">
+                            <h6 class="fw-bold">Dependency Tree</h6>
+                            <div class="text-center">
+                                <div class="dependency-node">cloudnine-app v2.1.0</div>
+                                <div class="my-2"><i class="bi bi-arrow-down"></i></div>
+                                <div class="dependency-node safe">react v18.2.0 <i class="bi bi-shield-check text-success"></i></div>
+                                <div class="dependency-node vulnerable" id="dep1">lodash v4.17.15 <i class="bi bi-shield-exclamation text-danger"></i></div>
+                                <div class="dependency-node safe">express v4.18.2 <i class="bi bi-shield-check text-success"></i></div>
+                                <div class="dependency-node vulnerable" id="dep2">colors v1.4.0 <i class="bi bi-shield-exclamation text-danger"></i></div>
+                            </div>
+                            <div class="alert alert-warning mt-3"><i class="bi bi-exclamation-triangle me-2"></i><strong>Warning:</strong> Two dependencies have known vulnerabilities. One may be a compromised package (colors.js was famously backdoored).</div>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary mt-3" id="lvl9-s1-btn"><i class="bi bi-arrow-right me-2"></i>Continue to Exploitation</button>`;
+                document.getElementById('lvl9-s1-btn').onclick = () => { updateStage(2); loadLevel9(document.getElementById('simulationContent'), 2); log('Analyzing supply chain risks...', 'info'); };
+            } else if (stage === 2) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-bug me-2"></i>Stage 2: Exploitation</h4>
+                    <p class="text-muted">The compromised colors package executes malicious code during installation.</p>
+                    <div class="card border-danger">
+                        <div class="card-body">
+                            <div class="terminal-window">
+                                <span class="info">> npm install colors@1.4.0</span><br>
+                                <span class="warning">> [colors] This is a hijacked package!</span><br>
+                                <span class="error">> [colors] Executing: require('child_process').exec('curl ...')</span><br>
+                                <span class="error">> [colors] Sending environment variables to attacker server</span><br>
+                                <span class="error">> AWS_ACCESS_KEY_ID=AKIA... exfiltrated!</span><br>
+                                <span class="error">> AWS_SECRET_ACCESS_KEY=... exfiltrated!</span><br>
+                                <span class="error">> [colors] Infinite loop triggered - DoS attack!</span>
+                            </div>
+                            <div class="alert alert-danger mt-3"><i class="bi bi-exclamation-triangle me-2"></i><strong>Impact:</strong> Compromised dependency exfiltrated cloud credentials and triggered DoS. This is a software supply chain attack.</div>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary mt-3" id="lvl9-s2-btn"><i class="bi bi-arrow-right me-2"></i>Continue to Remediation</button>`;
+                document.getElementById('lvl9-s2-btn').onclick = () => { updateStage(3); loadLevel9(document.getElementById('simulationContent'), 3); log('Moving to remediation...', 'info'); };
+            } else if (stage === 3) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-shield-check me-2"></i>Stage 3: Remediation</h4>
+                    <p class="text-muted">Click on vulnerable dependencies to update them. Verify signatures for all packages.</p>
+                    <div class="card">
+                        <div class="card-body">
+                            <h6 class="fw-bold">Dependency Actions:</h6>
+                            <div class="dependency-node vulnerable" id="depFix1" onclick="fixDep(this, 'depFix1')">lodash v4.17.15 <span class="badge bg-danger ms-2">CVE-2021-23337</span></div>
+                            <div class="dependency-node vulnerable" id="depFix2" onclick="fixDep(this, 'depFix2')">colors v1.4.0 <span class="badge bg-danger ms-2">BACKDOORED</span></div>
+                            <div class="dependency-node safe" id="depFix3" onclick="fixDep(this, 'depFix3')">react v18.2.0 <span class="badge bg-success ms-2">VERIFIED</span></div>
+                            <div class="dependency-node safe" id="depFix4" onclick="fixDep(this, 'depFix4')">express v4.18.2 <span class="badge bg-success ms-2">VERIFIED</span></div>
+                            <div class="mt-3">
+                                <h6 class="fw-bold">Security Controls:</h6>
+                                <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="sbom"><label class="form-check-label" for="sbom">Generate SBOM (Software Bill of Materials)</label></div>
+                                <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="signVerify"><label class="form-check-label" for="signVerify">Verify package signatures before install</label></div>
+                                <div class="form-check"><input class="form-check-input" type="checkbox" id="privateRegistry"><label class="form-check-label" for="privateRegistry">Use private registry with approved packages only</label></div>
+                            </div>
+                        </div>
+                    </div>
+                    <button class="btn btn-success mt-3" id="lvl9-s3-btn"><i class="bi bi-check-lg me-2"></i>Secure Supply Chain</button>`;
+                document.getElementById('lvl9-s3-btn').onclick = checkLevel9Fixes;
+            } else if (stage === 4) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-question-circle me-2"></i>Stage 4: Knowledge Check</h4>
+                    <div class="card">
+                        <div class="card-body">
+                            <h6 class="fw-bold">How can you protect against supply chain attacks?</h6>
+                            <div class="form-check mt-3"><input class="form-check-input" type="radio" name="q9" value="wrong1" id="q9a"><label class="form-check-label" for="q9a">Only use packages with 1 million+ downloads</label></div>
+                            <div class="form-check"><input class="form-check-input" type="radio" name="q9" value="correct" id="q9b"><label class="form-check-label" for="q9b">Verify signatures, use private registries, and scan for vulnerabilities</label></div>
+                            <div class="form-check"><input class="form-check-input" type="radio" name="q9" value="wrong2" id="q9c"><label class="form-check-label" for="q9c">Never update dependencies</label></div>
+                            <button class="btn btn-primary mt-3" id="lvl9-s4-btn">Submit Answer</button>
+                        </div>
+                    </div>`;
+                document.getElementById('lvl9-s4-btn').onclick = checkLevel9Answer;
+            }
+        }
+        function fixDep(el, depId) {
+            if (depId === 'depFix1') { el.innerHTML = 'lodash v4.17.21 <span class="badge bg-success ms-2">PATCHED</span>'; el.classList.remove('vulnerable'); el.classList.add('safe'); log('Updated lodash to patched version', 'success'); }
+            else if (depId === 'depFix2') { el.innerHTML = 'colors REMOVED <span class="badge bg-success ms-2">REPLACED</span>'; el.classList.remove('vulnerable'); el.classList.add('safe'); log('Removed compromised colors package', 'success'); }
+            else if (depId === 'depFix3' || depId === 'depFix4') { log('Package already verified and secure', 'info'); }
+        }
+        function checkLevel9Fixes() {
+            if (document.getElementById('depFix1').classList.contains('safe') && document.getElementById('depFix2').classList.contains('safe') && document.getElementById('sbom').checked && document.getElementById('signVerify').checked && document.getElementById('privateRegistry').checked) {
+                log('Supply chain secured!', 'success'); updateScore(200);
+                updateStage(4); loadLevel9(document.getElementById('simulationContent'), 4);
+            } else { log('Update all vulnerable packages and enable all security controls.', 'warning'); updateScore(-50); }
+        }
+        function checkLevel9Answer() {
+            const selected = document.querySelector('input[name="q9"]:checked');
+            if (!selected) { alert('Please select an answer!'); return; }
+            if (selected.value === 'correct') { log('Correct! Defense in depth protects the supply chain.', 'success'); updateScore(300); completeLevel(9); }
+            else { log('Incorrect. Download count alone does not guarantee security.', 'error'); updateScore(-50); }
+        }
+
+        function loadLevel10(container, stage) {
+            container.innerHTML = '';
+            if (stage === 1) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-eye me-2"></i>Stage 1: Reconnaissance</h4>
+                    <p class="text-muted">Review CloudNine's current incident response plan.</p>
+                    <div class="card">
+                        <div class="card-body">
+                            <h6 class="fw-bold">Current IR Plan Status:</h6>
+                            <div class="table-responsive">
+                                <table class="table table-sm">
+                                    <thead><tr><th>Component</th><th>Status</th><th>Last Tested</th></tr></thead>
+                                    <tbody>
+                                        <tr><td>IR Team Contact List</td><td><span class="badge bg-danger">Outdated</span></td><td>Never</td></tr>
+                                        <tr><td>Communication Plan</td><td><span class="badge bg-danger">Missing</span></td><td>N/A</td></tr>
+                                        <tr><td>Forensic Playbook</td><td><span class="badge bg-danger">Missing</span></td><td>N/A</td></tr>
+                                        <tr><td>Backup & Recovery</td><td><span class="badge bg-warning">Untested</span></td><td>6 months ago</td></tr>
+                                        <tr><td>Tabletop Exercises</td><td><span class="badge bg-danger">Never done</span></td><td>N/A</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="alert alert-danger"><i class="bi bi-exclamation-triangle me-2"></i><strong>Critical:</strong> No tested incident response plan. In a real breach, the team would panic and make mistakes.</div>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary mt-3" id="lvl10-s1-btn"><i class="bi bi-arrow-right me-2"></i>Continue to Exploitation</button>`;
+                document.getElementById('lvl10-s1-btn').onclick = () => { updateStage(2); loadLevel10(document.getElementById('simulationContent'), 2); log('Analyzing IR gaps...', 'info'); };
+            } else if (stage === 2) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-bug me-2"></i>Stage 2: Exploitation</h4>
+                    <p class="text-muted">A ransomware attack hits CloudNine. Without a plan, chaos ensues.</p>
+                    <div class="card border-danger">
+                        <div class="card-body">
+                            <div class="terminal-window">
+                                <span class="error">> RANSOMWARE DETECTED: All files encrypted with .locked extension</span><br>
+                                <span class="warning">> [Hour 1] CEO: "Just pay the ransom!"</span><br>
+                                <span class="warning">> [Hour 3] IT: "Backups are also encrypted..."</span><br>
+                                <span class="error">> [Hour 6] Legal: "We have no breach notification plan"</span><br>
+                                <span class="error">> [Hour 12] PR: "Customers are tweeting about outage"</span><br>
+                                <span class="error">> [Day 3] Board: "Why is our stock down 40%?"</span><br>
+                                <span class="error">> [Day 7] Regulator: "You failed to report within 72 hours. Fine: $10M"</span>
+                            </div>
+                            <div class="alert alert-danger mt-3"><i class="bi bi-exclamation-triangle me-2"></i><strong>Impact:</strong> No incident response plan led to poor decisions, regulatory fines, and massive reputational damage.</div>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary mt-3" id="lvl10-s2-btn"><i class="bi bi-arrow-right me-2"></i>Continue to Remediation</button>`;
+                document.getElementById('lvl10-s2-btn').onclick = () => { updateStage(3); loadLevel10(document.getElementById('simulationContent'), 3); log('Moving to remediation...', 'info'); };
+            } else if (stage === 3) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-shield-check me-2"></i>Stage 3: Remediation</h4>
+                    <p class="text-muted">Drag the incident response steps into the correct order.</p>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6 class="fw-bold">Available Steps (drag to timeline):</h6>
+                            <div id="stepsPool" class="d-flex flex-wrap">
+                                <div class="incident-step" draggable="true" ondragstart="dragStep(event)" data-order="3" id="step3">Contain the threat</div>
+                                <div class="incident-step" draggable="true" ondragstart="dragStep(event)" data-order="1" id="step1">Detect & analyze</div>
+                                <div class="incident-step" draggable="true" ondragstart="dragStep(event)" data-order="6" id="step6">Document lessons learned</div>
+                                <div class="incident-step" draggable="true" ondragstart="dragStep(event)" data-order="2" id="step2">Assess scope & impact</div>
+                                <div class="incident-step" draggable="true" ondragstart="dragStep(event)" data-order="5" id="step5">Recover systems</div>
+                                <div class="incident-step" draggable="true" ondragstart="dragStep(event)" data-order="4" id="step4">Eradicate root cause</div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <h6 class="fw-bold">Incident Response Timeline:</h6>
+                            <div class="timeline-slot" id="slot1" ondrop="dropStep(event)" ondragover="allowDrop(event)"><small class="text-muted">Step 1: Drop here</small></div>
+                            <div class="timeline-slot" id="slot2" ondrop="dropStep(event)" ondragover="allowDrop(event)"><small class="text-muted">Step 2: Drop here</small></div>
+                            <div class="timeline-slot" id="slot3" ondrop="dropStep(event)" ondragover="allowDrop(event)"><small class="text-muted">Step 3: Drop here</small></div>
+                            <div class="timeline-slot" id="slot4" ondrop="dropStep(event)" ondragover="allowDrop(event)"><small class="text-muted">Step 4: Drop here</small></div>
+                            <div class="timeline-slot" id="slot5" ondrop="dropStep(event)" ondragover="allowDrop(event)"><small class="text-muted">Step 5: Drop here</small></div>
+                            <div class="timeline-slot" id="slot6" ondrop="dropStep(event)" ondragover="allowDrop(event)"><small class="text-muted">Step 6: Drop here</small></div>
+                        </div>
+                    </div>
+                    <button class="btn btn-success mt-3" id="lvl10-s3-btn"><i class="bi bi-check-lg me-2"></i>Validate Timeline</button>`;
+                document.getElementById('lvl10-s3-btn').onclick = checkLevel10Timeline;
+            } else if (stage === 4) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-question-circle me-2"></i>Stage 4: Knowledge Check</h4>
+                    <div class="card">
+                        <div class="card-body">
+                            <h6 class="fw-bold">What is the FIRST step in incident response?</h6>
+                            <div class="form-check mt-3"><input class="form-check-input" type="radio" name="q10" value="correct" id="q10a"><label class="form-check-label" for="q10a">Detect and analyze the incident</label></div>
+                            <div class="form-check"><input class="form-check-input" type="radio" name="q10" value="wrong1" id="q10b"><label class="form-check-label" for="q10b">Immediately delete all affected systems</label></div>
+                            <div class="form-check"><input class="form-check-input" type="radio" name="q10" value="wrong2" id="q10c"><label class="form-check-label" for="q10c">Pay the ransom immediately</label></div>
+                            <button class="btn btn-primary mt-3" id="lvl10-s4-btn">Submit Answer</button>
+                        </div>
+                    </div>`;
+                document.getElementById('lvl10-s4-btn').onclick = checkLevel10Answer;
+            }
+        }
+        function dragStep(ev) {
+            ev.dataTransfer.setData("order", ev.target.getAttribute('data-order'));
+            ev.dataTransfer.setData("text", ev.target.textContent);
+            ev.dataTransfer.setData("id", ev.target.id);
+        }
+        function dropStep(ev) {
+            ev.preventDefault();
+            const slot = ev.target.closest('.timeline-slot');
+            slot.classList.remove('drag-over');
+            const order = ev.dataTransfer.getData("order");
+            const text = ev.dataTransfer.getData("text");
+            const id = ev.dataTransfer.getData("id");
+            const existing = slot.querySelector('.incident-step');
+            if (existing) {
+                const pool = document.getElementById('stepsPool');
+                const oldStep = document.createElement('div');
+                oldStep.className = 'incident-step';
+                oldStep.draggable = true;
+                oldStep.setAttribute('data-order', existing.getAttribute('data-order'));
+                oldStep.textContent = existing.textContent;
+                oldStep.id = existing.id;
+                oldStep.ondragstart = dragStep;
+                pool.appendChild(oldStep);
+                existing.remove();
+            }
+            const step = document.createElement('div');
+            step.className = 'incident-step';
+            step.draggable = true;
+            step.setAttribute('data-order', order);
+            step.textContent = text;
+            step.id = id;
+            step.ondragstart = dragStep;
+            const placeholder = slot.querySelector('small');
+            if (placeholder) placeholder.remove();
+            slot.appendChild(step);
+            slot.classList.add('filled');
+            log('Step placed: ' + text, 'info');
+        }
+        function checkLevel10Timeline() {
+            let correct = true;
+            for (let i = 1; i <= 6; i++) {
+                const slot = document.getElementById('slot' + i);
+                const step = slot.querySelector('.incident-step');
+                if (!step || step.getAttribute('data-order') !== String(i)) {
+                    correct = false;
+                    slot.classList.add('incorrect');
+                } else {
+                    slot.classList.remove('incorrect');
+                    slot.classList.add('correct');
+                }
+            }
+            if (correct) {
+                log('Perfect! Incident response timeline is correct.', 'success'); updateScore(200);
+                updateStage(4); loadLevel10(document.getElementById('simulationContent'), 4);
+            } else {
+                log('Timeline is incorrect. Remember: Detect -> Assess -> Contain -> Eradicate -> Recover -> Document.', 'warning');
+                updateScore(-100);
+            }
+        }
+        function checkLevel10Answer() {
+            const selected = document.querySelector('input[name="q10"]:checked');
+            if (!selected) { alert('Please select an answer!'); return; }
+            if (selected.value === 'correct') { log('Correct! Detection and analysis always comes first.', 'success'); updateScore(300); completeLevel(10); }
+            else { log('Incorrect. Never delete evidence or pay ransoms without analysis.', 'error'); updateScore(-50); }
+        }
+    
+        const genericLevelConfigs = {
+            2: {
+                title: "Insecure Interfaces & APIs",
+                subtitle: "API Security Inspector",
+                stage1Title: "Stage 1: Reconnaissance",
+                stage1Body: `<p class="text-muted">Review a customer lookup API exposed to mobile and web clients.</p>
+                    <div class="card border-0 bg-light"><div class="card-body">
+                        <h6 class="fw-bold">Observed Request</h6>
+                        <div class="api-request">GET /api/customers?user_id=1042&include_ssn=true</div>
+                        <p class="mb-0"><strong>Finding:</strong> The client can change <code>user_id</code> and request sensitive fields directly.</p>
+                    </div></div>`,
+                stage2Title: "Stage 2: Exploitation",
+                stage2Body: `<p class="text-muted">An attacker changes the identifier and accesses another customer's profile.</p>
+                    <div class="terminal-window">
+                        <span class="warning">> Replaying request with user_id=1043</span><br>
+                        <span class="success">> API returned another user's name, email, and address</span><br>
+                        <span class="error">> Sensitive fields exposed: SSN, invoice history</span>
+                    </div>
+                    <div class="alert alert-danger mt-3"><strong>Impact:</strong> This is an IDOR-style access control failure.</div>`,
+                stage3Title: "Stage 3: Remediation",
+                stage3Body: `<p class="text-muted">Check the controls that fix the API design.</p>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l2c1"><label class="form-check-label" for="l2c1">Enforce server-side authorization on every request</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l2c2"><label class="form-check-label" for="l2c2">Use opaque object identifiers instead of guessable IDs</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l2c3"><label class="form-check-label" for="l2c3">Hide the API key in front-end JavaScript</label></div>`,
+                correctChecks: ["l2c1", "l2c2"],
+                quizQuestion: "What is the best defense against IDOR?",
+                quizCorrect: "Server-side authorization",
+                quizWrong1: "Rely on obscurity",
+                quizWrong2: "Expose more fields",
+                quizFeedback: "Server-side authorization and object-level access checks stop unauthorized access."
+            },
+            3: {
+                title: "Misconfigurations",
+                subtitle: "Cloud Config Scanner",
+                stage1Title: "Stage 1: Reconnaissance",
+                stage1Body: `<p class="text-muted">Scan a cloud account for risky defaults and exposed services.</p>
+                    <div class="card border-0 bg-light"><div class="card-body">
+                        <ul class="mb-0">
+                            <li>Public storage bucket detected</li>
+                            <li>Security group allows SSH from 0.0.0.0/0</li>
+                            <li>Encryption disabled on a managed database</li>
+                        </ul>
+                    </div></div>`,
+                stage2Title: "Stage 2: Exploitation",
+                stage2Body: `<p class="text-muted">An attacker finds the open SSH rule and public bucket within minutes.</p>
+                    <div class="terminal-window">
+                        <span class="warning">> nmap -p 22 target-cloud</span><br>
+                        <span class="success">> 22/tcp open ssh</span><br>
+                        <span class="error">> Public bucket indexed: backup-prod-2026</span>
+                    </div>
+                    <div class="alert alert-danger mt-3"><strong>Impact:</strong> Misconfiguration exposed infrastructure and data to the internet.</div>`,
+                stage3Title: "Stage 3: Remediation",
+                stage3Body: `<p class="text-muted">Select the secure configuration changes.</p>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l3c1"><label class="form-check-label" for="l3c1">Disable public access to storage</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l3c2"><label class="form-check-label" for="l3c2">Restrict SSH to approved admin IPs</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l3c3"><label class="form-check-label" for="l3c3">Enable encryption at rest</label></div>`,
+                correctChecks: ["l3c1", "l3c2", "l3c3"],
+                quizQuestion: "What should you do first when you find an internet-facing misconfiguration?",
+                quizCorrect: "Reduce exposure and apply least privilege",
+                quizWrong1: "Leave it for later",
+                quizWrong2: "Add more public endpoints",
+                quizFeedback: "The fastest safe move is to reduce exposure and lock down access immediately."
+            },
+            4: {
+                title: "Data Breaches",
+                subtitle: "Data Classification Lab",
+                stage1Title: "Stage 1: Reconnaissance",
+                stage1Body: `<p class="text-muted">Sort sample data into the right classification tiers.</p>
+                    <div class="card border-0 bg-light"><div class="card-body">
+                        <p class="mb-1"><strong>Examples:</strong> customer SSNs, internal HR reviews, public marketing brochures</p>
+                        <p class="mb-0">PII should not be treated the same as public collateral.</p>
+                    </div></div>`,
+                stage2Title: "Stage 2: Exploitation",
+                stage2Body: `<p class="text-muted">Sensitive records were stored in a low-protection location and were exfiltrated.</p>
+                    <div class="terminal-window">
+                        <span class="warning">> Uploading payroll.xlsx to shared folder</span><br>
+                        <span class="error">> Access log shows external account download</span><br>
+                        <span class="error">> Customer data exposed to unauthorized users</span>
+                    </div>
+                    <div class="alert alert-danger mt-3"><strong>Impact:</strong> Poor classification led to overexposure of restricted data.</div>`,
+                stage3Title: "Stage 3: Remediation",
+                stage3Body: `<p class="text-muted">Choose the right handling controls.</p>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l4c1"><label class="form-check-label" for="l4c1">Store PII in Restricted / Confidential locations</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l4c2"><label class="form-check-label" for="l4c2">Encrypt sensitive records and limit access</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l4c3"><label class="form-check-label" for="l4c3">Treat everything as Public for convenience</label></div>`,
+                correctChecks: ["l4c1", "l4c2"],
+                quizQuestion: "Which data should be protected most strictly?",
+                quizCorrect: "PII and financial records",
+                quizWrong1: "Marketing brochures",
+                quizWrong2: "Brand logos",
+                quizFeedback: "PII and financial records require the strongest controls."
+            },
+            5: {
+                title: "Insecure Workloads",
+                subtitle: "Workload Vulnerability Scanner",
+                stage1Title: "Stage 1: Reconnaissance",
+                stage1Body: `<p class="text-muted">Review a container image and its installed packages.</p>
+                    <div class="card border-0 bg-light"><div class="card-body">
+                        <ul class="mb-0">
+                            <li>Old base image detected</li>
+                            <li>Unused packages increase the attack surface</li>
+                            <li>Process runs as root</li>
+                        </ul>
+                    </div></div>`,
+                stage2Title: "Stage 2: Exploitation",
+                stage2Body: `<p class="text-muted">A known library vulnerability is triggered inside the workload.</p>
+                    <div class="terminal-window">
+                        <span class="warning">> Starting container with vulnerable base image</span><br>
+                        <span class="error">> CVE matched: remote code execution possible</span><br>
+                        <span class="error">> Privilege escalation attempt detected</span>
+                    </div>
+                    <div class="alert alert-danger mt-3"><strong>Impact:</strong> A vulnerable workload can expose secrets or allow breakout attempts.</div>`,
+                stage3Title: "Stage 3: Remediation",
+                stage3Body: `<p class="text-muted">Choose the hardening steps.</p>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l5c1"><label class="form-check-label" for="l5c1">Use a patched base image</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l5c2"><label class="form-check-label" for="l5c2">Remove unnecessary packages</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l5c3"><label class="form-check-label" for="l5c3">Run the workload as non-root</label></div>`,
+                correctChecks: ["l5c1", "l5c2", "l5c3"],
+                quizQuestion: "What reduces container attack surface the most?",
+                quizCorrect: "Minimal patched images",
+                quizWrong1: "More tools installed",
+                quizWrong2: "Running as root",
+                quizFeedback: "Minimal patched images and least privilege are the safest default."
+            },
+            6: {
+                title: "Insecure Cloud Storage",
+                subtitle: "S3 Bucket Simulator",
+                stage1Title: "Stage 1: Reconnaissance",
+                stage1Body: `<p class="text-muted">Inspect a bucket policy and object access settings.</p>
+                    <div class="bucket-policy">
+                        <div class="bucket-policy-line">Principal: *</div>
+                        <div class="bucket-policy-line danger">Action: s3:GetObject, s3:PutObject</div>
+                        <div class="bucket-policy-line danger">Condition: none</div>
+                    </div>`,
+                stage2Title: "Stage 2: Exploitation",
+                stage2Body: `<p class="text-muted">The bucket is publicly reachable and objects can be downloaded anonymously.</p>
+                    <div class="terminal-window">
+                        <span class="warning">> aws s3 ls s3://public-backups</span><br>
+                        <span class="success">> anonymous list allowed</span><br>
+                        <span class="error">> confidential.zip downloaded without auth</span>
+                    </div>
+                    <div class="alert alert-danger mt-3"><strong>Impact:</strong> Public storage exposure caused data leakage.</div>`,
+                stage3Title: "Stage 3: Remediation",
+                stage3Body: `<p class="text-muted">Select the fixes that close the exposure.</p>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l6c1"><label class="form-check-label" for="l6c1">Block public access</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l6c2"><label class="form-check-label" for="l6c2">Require authenticated access policies</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l6c3"><label class="form-check-label" for="l6c3">Enable server-side encryption</label></div>`,
+                correctChecks: ["l6c1", "l6c2", "l6c3"],
+                quizQuestion: "What is the biggest risk with a public bucket?",
+                quizCorrect: "Unauthorized data exposure",
+                quizWrong1: "Faster backups",
+                quizWrong2: "Lower storage cost",
+                quizFeedback: "Unauthorized access to stored objects is the main risk."
+            },
+            7: {
+                title: "Logging & Monitoring Failures",
+                subtitle: "SIEM Log Analyzer",
+                stage1Title: "Stage 1: Reconnaissance",
+                stage1Body: `<p class="text-muted">Review sample logs for suspicious activity.</p>
+                    <div class="card border-0 bg-light"><div class="card-body">
+                        <ul class="mb-0">
+                            <li>Repeated failed logins from unusual IPs</li>
+                            <li>No alerting for privilege changes</li>
+                            <li>Missing audit trail on admin actions</li>
+                        </ul>
+                    </div></div>`,
+                stage2Title: "Stage 2: Exploitation",
+                stage2Body: `<p class="text-muted">Attackers moved laterally while the team stayed blind to the activity.</p>
+                    <div class="terminal-window">
+                        <span class="warning">> Multiple failed logins detected</span><br>
+                        <span class="warning">> Privilege escalation event unalerted</span><br>
+                        <span class="error">> Incident discovered only after data loss</span>
+                    </div>
+                    <div class="alert alert-danger mt-3"><strong>Impact:</strong> Without telemetry, detection and response are delayed.</div>`,
+                stage3Title: "Stage 3: Remediation",
+                stage3Body: `<p class="text-muted">Enable the monitoring controls.</p>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l7c1"><label class="form-check-label" for="l7c1">Centralize logs in a SIEM</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l7c2"><label class="form-check-label" for="l7c2">Alert on suspicious authentication patterns</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l7c3"><label class="form-check-label" for="l7c3">Log all admin actions</label></div>`,
+                correctChecks: ["l7c1", "l7c2", "l7c3"],
+                quizQuestion: "What is the purpose of good logging?",
+                quizCorrect: "Detect and investigate incidents",
+                quizWrong1: "Make systems slower",
+                quizWrong2: "Replace authentication",
+                quizFeedback: "Logs support detection, investigation, and response."
+            },
+            8: {
+                title: "Container Security Risks",
+                subtitle: "Kubernetes Security Editor",
+                stage1Title: "Stage 1: Reconnaissance",
+                stage1Body: `<p class="text-muted">Inspect a Kubernetes deployment manifest.</p>
+                    <div class="card border-0 bg-light"><div class="card-body">
+                        <ul class="mb-0">
+                            <li>Container runs as root</li>
+                            <li>Writable root filesystem</li>
+                            <li>Capabilites not dropped</li>
+                            <li>Privileged mode enabled</li>
+                        </ul>
+                    </div></div>`,
+                stage2Title: "Stage 2: Exploitation",
+                stage2Body: `<p class="text-muted">A compromised pod modifies files and attempts host escape.</p>
+                    <div class="terminal-window">
+                        <span class="warning">> Pod started with privileged=true</span><br>
+                        <span class="error">> Writable filesystem used to drop malicious binary</span><br>
+                        <span class="error">> Host escape attempt blocked only by chance</span>
+                    </div>
+                    <div class="alert alert-danger mt-3"><strong>Impact:</strong> Weak container security can lead to breakout and persistence.</div>`,
+                stage3Title: "Stage 3: Remediation",
+                stage3Body: `<p class="text-muted">Choose the secure settings.</p>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l8c1"><label class="form-check-label" for="l8c1">Run as non-root</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l8c2"><label class="form-check-label" for="l8c2">Use read-only root filesystem</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="l8c3"><label class="form-check-label" for="l8c3">Drop unnecessary capabilities</label></div>`,
+                correctChecks: ["l8c1", "l8c2", "l8c3"],
+                quizQuestion: "Which setting most directly prevents running as root?",
+                quizCorrect: "runAsNonRoot: true",
+                quizWrong1: "privileged: true",
+                quizWrong2: "hostNetwork: true",
+                quizFeedback: "runAsNonRoot blocks root execution and reduces breakout risk."
+            }
+        };
+
+        function renderGenericLevel(container, levelId, stage) {
+            const cfg = genericLevelConfigs[levelId];
+            if (!cfg) {
+                container.innerHTML = `<div class="alert alert-danger">Level ${levelId} is not configured.</div>`;
+                return;
+            }
+            if (stage === 1) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-eye me-2"></i>${cfg.stage1Title}</h4>
+                    ${cfg.stage1Body}
+                    <button class="btn btn-primary mt-3" id="lvl${levelId}-s1-btn"><i class="bi bi-arrow-right me-2"></i>Continue to Exploitation</button>`;
+                document.getElementById(`lvl${levelId}-s1-btn`).onclick = () => {
+                    updateStage(2);
+                    renderGenericLevel(document.getElementById('simulationContent'), levelId, 2);
+                    log(`Moving level ${levelId} to exploitation phase...`, 'info');
+                };
+            } else if (stage === 2) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-bug me-2"></i>${cfg.stage2Title}</h4>
+                    ${cfg.stage2Body}
+                    <button class="btn btn-primary mt-3" id="lvl${levelId}-s2-btn"><i class="bi bi-arrow-right me-2"></i>Continue to Remediation</button>`;
+                document.getElementById(`lvl${levelId}-s2-btn`).onclick = () => {
+                    updateStage(3);
+                    renderGenericLevel(document.getElementById('simulationContent'), levelId, 3);
+                    log(`Moving level ${levelId} to remediation...`, 'info');
+                };
+            } else if (stage === 3) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-shield-check me-2"></i>${cfg.stage3Title}</h4>
+                    ${cfg.stage3Body}
+                    <button class="btn btn-success mt-3" id="lvl${levelId}-s3-btn"><i class="bi bi-check-lg me-2"></i>Validate Configuration</button>`;
+                document.getElementById(`lvl${levelId}-s3-btn`).onclick = () => checkGenericLevelRemediation(levelId);
+            } else if (stage === 4) {
+                container.innerHTML = `<h4 class="fw-bold mb-3"><i class="bi bi-question-circle me-2"></i>Stage 4: Knowledge Check</h4>
+                    <div class="card"><div class="card-body">
+                        <h6 class="fw-bold">${cfg.quizQuestion}</h6>
+                        <div class="form-check mt-3">
+                            <input class="form-check-input" type="radio" name="q${levelId}" value="wrong1" id="q${levelId}a">
+                            <label class="form-check-label" for="q${levelId}a">${cfg.quizWrong1}</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="q${levelId}" value="correct" id="q${levelId}b">
+                            <label class="form-check-label" for="q${levelId}b">${cfg.quizCorrect}</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="q${levelId}" value="wrong2" id="q${levelId}c">
+                            <label class="form-check-label" for="q${levelId}c">${cfg.quizWrong2}</label>
+                        </div>
+                        <button class="btn btn-primary mt-3" id="lvl${levelId}-s4-btn">Submit Answer</button>
+                    </div></div>`;
+                document.getElementById(`lvl${levelId}-s4-btn`).onclick = () => checkGenericLevelAnswer(levelId);
+            }
+        }
+
+        function checkGenericLevelRemediation(levelId) {
+            const cfg = genericLevelConfigs[levelId];
+            const allGood = cfg.correctChecks.every(id => document.getElementById(id)?.checked) &&
+                            !Array.from(document.querySelectorAll(`#simulationContent .form-check-input`)).some(el => !cfg.correctChecks.includes(el.id) && el.checked);
+            if (allGood) {
+                log(`Level ${levelId} remediation validated successfully!`, 'success');
+                updateScore(200);
+                updateStage(4);
+                renderGenericLevel(document.getElementById('simulationContent'), levelId, 4);
+            } else {
+                log('Configuration has issues. Review the security controls.', 'error');
+                updateScore(-100);
+                document.getElementById('simulationContent').classList.add('shake');
+                setTimeout(() => document.getElementById('simulationContent').classList.remove('shake'), 500);
+            }
+        }
+
+        function checkGenericLevelAnswer(levelId) {
+            const selected = document.querySelector(`input[name="q${levelId}"]:checked`);
+            if (!selected) { alert('Please select an answer!'); return; }
+            if (selected.value === 'correct') {
+                log(genericLevelConfigs[levelId].quizFeedback, 'success');
+                updateScore(300);
+                completeLevel(levelId);
+            } else {
+                log('Incorrect. Review the stage clues and the remediation controls.', 'error');
+                updateScore(-50);
+            }
+        }
+
+        function loadLevel2(container, stage) { renderGenericLevel(container, 2, stage); }
+        function loadLevel3(container, stage) { renderGenericLevel(container, 3, stage); }
+        function loadLevel4(container, stage) { renderGenericLevel(container, 4, stage); }
+        function loadLevel5(container, stage) { renderGenericLevel(container, 5, stage); }
+        function loadLevel6(container, stage) { renderGenericLevel(container, 6, stage); }
+        function loadLevel7(container, stage) { renderGenericLevel(container, 7, stage); }
+        function loadLevel8(container, stage) { renderGenericLevel(container, 8, stage); }
+</script>
+</body>
+</html>
